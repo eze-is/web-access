@@ -164,7 +164,7 @@ git clone https://github.com/eze-is/web-access ~/.claude/skills/web-access
 
 ## 前置配置（CDP 模式）
 
-CDP 模式需要 **Node.js 22+** 和一个开启了远程调试的 Chromium 内核浏览器（Chrome、Edge、Brave、Arc、Dia、Vivaldi 等）：
+CDP 模式需要 **Node.js 22+** 和一个开启了远程调试的 Chromium 内核浏览器（Chrome、Edge、Brave、Arc、Dia、Vivaldi、Roar 等）：
 
 1. 在你想用的浏览器地址栏打开 `chrome://inspect/#remote-debugging`（Edge 为 `edge://inspect/#remote-debugging`）
 2. 勾选 **Allow remote debugging for this browser instance**（可能需要重启浏览器）
@@ -186,6 +186,15 @@ WEB_ACCESS_BROWSER=~/Library/Application Support/Dia/User Data
 一般不用手填：留空、且没有可复用的共享服务时，Agent 运行前置检查会进入首次配置——列出应用数据目录（macOS `~/Library/Application Support`、Windows `%LOCALAPPDATA%` 与 `%APPDATA%`、Linux `~/.config`，以及 snap 的 `~/snap`、flatpak 的 `~/.var/app`）里的文件夹名（snap 浏览器的数据目录在带修订号的子目录里，探测时写 `brave/current/.config` 这类经 `current` 的相对路径，配置随 snap 升级仍有效），从中认出浏览器，用 `scripts/browser-probe.mjs` 只在认出的文件夹里确认数据目录和远程调试状态（探测范围由脚本限定在应用数据目录内），问你用哪个后写入。日常运行只读所配置目录里的端口文件；连不上就报错并给出处理步骤，不会换到别的浏览器，也不会扫描固定端口。
 
 如果系统拒绝读取 `DevToolsActivePort`，可在同一配置中设置可选的 `WEB_ACCESS_CDP_PORT`。它必须与 `WEB_ACCESS_BROWSER` 配对，填入已核对属于该浏览器的端口；留空使用自动发现。TCP 可达只表示端口在监听，浏览器归属由这份明确配置提供。指定其他浏览器时不会借用此端口，端口失效也不自动降级。
+
+**Roar（CEF 浏览器）**是上面端口配置的真实例子：它的数据目录在 `~/Library/Application Support/Roar`（含 `Local State`，`browser-probe.mjs Roar` 能认出它），但不写 `DevToolsActivePort`：CDP 端点固定监听 `127.0.0.1:9222`，且每个请求都要 `X-Roar-Token` 头（token 与浏览器 ws 地址在数据目录 `agent-mcp/` 下最新的 `*.cdp.json` 里，浏览器 id 每次启动变化）。配置写法：
+
+```bash
+WEB_ACCESS_BROWSER=~/Library/Application Support/Roar
+WEB_ACCESS_CDP_PORT=9222
+```
+
+实测（2026-12-23）：首次配置能认出 Roar，`selectBrowser` 的发现与 TCP 端口探测通过（`endpointSource: config-port`）。共享 CDP Proxy 的 WebSocket 握手还连不上：原生 `WebSocket` 不发 `X-Roar-Token` 头，且配置端口路径拼出的 `ws://127.0.0.1:9222/devtools/browser` 缺浏览器 id（Roar 对裸路径返回 404；`/devtools/browser/<id>` 带 token 才返回 101）。要打通 Proxy，需要 Roar 侧对 loopback 免 token 并支持裸路径，或 Proxy 带上 token 头与 id 路径；发现与端口检查不受影响。
 
 **临时用别的浏览器**（不修改 config.env，取值规则同上）：
 
